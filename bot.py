@@ -175,10 +175,4 @@ if __name__ == "__main__":
     app.add_handler(CallbackQueryHandler(button_click))
 
     print("Botul pornește și curăță sesiunile vechi...")
-    app.run_polling(
-        drop_pending_updates=True,
-        poll_interval=1.0,
-        timeout=20,
-        read_timeout=20,
-        connect_timeout=20
-    )
+    app.run_polling(drop_pending_updates=True)
