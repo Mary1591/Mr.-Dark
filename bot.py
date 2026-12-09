@@ -1,3 +1,4 @@
+import html
 import json
 import os
 import re
@@ -59,10 +60,9 @@ def executa_cautare(query_text):
                 return bool(re.search(r'\bward\b', title_standard))
             return True
             
-        # 2. MODIFICARE CONCRETĂ: Căutăm cuvintele exact în ordinea scrisă de utilizator (ex: "ivy king")
+        # 2. Căutăm cuvintele exact în ordinea scrisă de utilizator (ex: "ivy king")
         if query_standard:
             cuvinte = query_standard.split()
-            # Cream un tipar regex care caută cuvintele unul după altul, izolate ca și cuvinte întregi (\b)
             tipar_regex = r'\b' + r'\s+'.join(re.escape(w) for w in cuvinte) + r'\b'
             if re.search(tipar_regex, title_standard):
                 return True
@@ -110,12 +110,14 @@ def genereaza_pagina_text_si_butoane(results, pagina, query_text):
     
     total_pagini = (total_rezultate + CARTI_PER_PAGINA - 1) // CARTI_PER_PAGINA
 
-    text = f"📚 *Cărți găsite pentru „{query_text}”:*\n"
-    text += f"📖 *Pagina {pagina + 1} din {total_pagini}* (Total cărți: {total_rezultate})\n\n"
+    query_sigur = html.escape(query_text)
+    text = f"📚 <b>Cărți găsite pentru „{query_sigur}”:</b>\n"
+    text += f"📖 <b>Pagina {pagina + 1} din {total_pagini}</b> (Total cărți: {total_rezultate})\n\n"
     
     for title, msg_id in lista_pagina:
         link = f"https://t.me/c/{ID_GRUP_MARE}/{msg_id}"
-        text += f"• [{title}]({link})\n"
+        titlu_sigur = html.escape(str(title))
+        text += f'• <a href="{link}">{titlu_sigur}</a>\n'
 
     query_scurtat = query_text[:30]
 
@@ -140,43 +142,8 @@ async def search(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if results:
         text, tastatura = genereaza_pagina_text_si_butoane(results, 0, query_text)
-        await update.message.reply_text(text, parse_mode="Markdown", disable_web_page_preview=True, reply_markup=tastatura)
+        await update.message.reply_text(text, parse_mode="HTML", disable_web_page_preview=True, reply_markup=tastatura)
     else:
         await update.message.reply_text(f"❌ Nu am găsit nicio carte care să conțină „{query_text}” în bibliotecă.")
 
 async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    query = update.callback_query
-    if not query:
-        return
-        
-    await query.answer()
-
-    parts = query.data.split("_")
-    
-    if len(parts) >= 3 and parts[0] == "pag":
-        pagina_noua = int(parts[1])
-        query_text_salvat = "_".join(parts[2:])
-        
-        results = executa_cautare(query_text_salvat)
-
-        if results:
-            text, tastatura = genereaza_pagina_text_si_butoane(results, pagina_noua, query_text_salvat)
-            await query.edit_message_text(text, parse_mode="Markdown", disable_web_page_preview=True, reply_markup=tastatura)
-
-async def update_db(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not update.message or not update.message.document:
-        return
-    
-    if context.args and context.args[0] == SECRET_KEY:
-        file = await context.message.document.get_file()
-        await file.download_to_drive(INDEX_FILE)
-        await update.message.reply_text("✅ Baza de date a fost actualizată cu succes în privat!")
-
-if __name__ == "__main__":
-    app = ApplicationBuilder().token(TOKEN).build()
-    app.add_handler(CommandHandler("cauta", search))
-    app.add_handler(CommandHandler("update_books", update_db))
-    app.add_handler(CallbackQueryHandler(button_click))
-    
-    print("Botul pornește și curăță sesiunile vechi...")
-    app.run_polling(drop_pending_updates=True)
