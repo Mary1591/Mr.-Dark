@@ -27,7 +27,6 @@ def curata_text_standard(text):
     caractere_de_sters = ["_", "-", ".", ",", "&", "/", "\\", "(", ")", "[", "]"]
     for caracter in caractere_de_sters:
         text_lower = text_lower.replace(caracter, " ")
-    # Curățăm și spațiile multiple ca să lăsăm doar un spațiu simplu între cuvinte
     return " ".join(text_lower.split())
 
 def curata_text_complet(text):
@@ -40,7 +39,6 @@ def curata_text_complet(text):
     return text_lower
 
 def executa_cautare(query_text):
-    """Funcție separată care caută în baza de date pe loc, de fiecare dată când se schimbă pagina"""
     query_standard = curata_text_standard(query_text)
     query_complet_legat = curata_text_complet(query_text)
     
@@ -54,13 +52,11 @@ def executa_cautare(query_text):
         title_standard = curata_text_standard(book_title)
         title_complet_legat = curata_text_complet(book_title)
         
-        # 1. Verificare pentru inițiale lipite (ex: crjane sau km_moronova)
         if len(query_complet_legat) > 1 and query_complet_legat in title_complet_legat:
             if query_complet_legat == "ward":
                 return bool(re.search(r'\bward\b', title_standard))
             return True
             
-        # 2. Căutăm cuvintele exact în ordinea scrisă de utilizator (ex: "ivy king")
         if query_standard:
             cuvinte = query_standard.split()
             tipar_regex = r'\b' + r'\s+'.join(re.escape(w) for w in cuvinte) + r'\b'
@@ -147,3 +143,42 @@ async def search(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(f"❌ Nu am găsit nicio carte care să conțină „{query_text}” în bibliotecă.")
 
 async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    if not query:
+        return
+
+    await query.answer()
+    parts = query.data.split("_")
+
+    if len(parts) >= 3 and parts[0] == "pag":
+        pagina_noua = int(parts[1])
+        query_text_salvat = "_".join(parts[2:])
+        results = executa_cautare(query_text_salvat)
+
+        if results:
+            text, tastatura = genereaza_pagina_text_si_butoane(results, pagina_noua, query_text_salvat)
+            await query.edit_message_text(text, parse_mode="HTML", disable_web_page_preview=True, reply_markup=tastatura)
+
+async def update_db(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not update.message or not update.message.document:
+        return
+
+    if context.args and context.args[0] == SECRET_KEY:
+        file = await context.message.document.get_file()
+        await file.download_to_drive(INDEX_FILE)
+        await update.message.reply_text("✅ Baza de date a fost actualizată cu succes în privat!")
+
+if __name__ == "__main__":
+    app = ApplicationBuilder().token(TOKEN).build()
+    app.add_handler(CommandHandler("cauta", search))
+    app.add_handler(CommandHandler("update_books", update_db))
+    app.add_handler(CallbackQueryHandler(button_click))
+
+    print("Botul pornește și curăță sesiunile vechi...")
+    app.run_polling(
+        drop_pending_updates=True,
+        poll_interval=1.0,
+        timeout=20,
+        read_timeout=20,
+        connect_timeout=20
+    )
